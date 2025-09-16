@@ -1,0 +1,698 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<title>لوحة معمل خياطة - MVP</title>
+<style>
+  :root{
+    --bg:#0f172a;--card:#111827;--muted:#94a3b8;--text:#e5e7eb;--green:#10b981;--red:#ef4444;--amber:#f59e0b;--blue:#3b82f6;
+    --accent:#22d3ee;--border:#1f2937;
+  }
+  *{box-sizing:border-box} html,body{height:100%}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,"Noto Kufi Arabic",Tahoma; background:var(--bg); color:var(--text)}
+  header{display:flex;align-items:center;gap:.75rem; padding:12px 16px; border-bottom:1px solid var(--border); position:sticky;top:0;background:linear-gradient(180deg,#0f172a,#0f172aF2)}
+  header h1{font-size:1.05rem;margin:0}
+  header .pill{margin-inline-start:auto; font-size:.8rem; color:#0f172a;background:linear-gradient(90deg,#22d3ee,#34d399); padding:4px 10px;border-radius:999px}
+  .container{display:grid;grid-template-columns:280px 1fr; gap:16px; padding:16px}
+  nav{background:var(--card);border:1px solid var(--border); border-radius:12px; padding:12px; height:calc(100dvh - 88px); overflow:auto}
+  nav h3{margin:6px 8px 12px 8px; font-size:.95rem; color:var(--muted)}
+  .tab{display:block; width:100%; text-align:right; background:#0b1220; border:1px solid var(--border); color:var(--text); padding:10px 12px; border-radius:10px; margin:6px 0; cursor:pointer}
+  .tab.active{outline:2px solid var(--accent)}
+  main{min-height:60dvh}
+  .panel{background:var(--card); border:1px solid var(--border); border-radius:14px; padding:14px; margin-bottom:16px}
+  .grid{display:grid; gap:10px}
+  .grid.cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .grid.cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  @media(max-width:1024px){.container{grid-template-columns:1fr}.grid.cols-3{grid-template-columns:1fr 1fr}}
+  @media(max-width:640px){.grid.cols-3,.grid.cols-2{grid-template-columns:1fr}}
+  .kpi{background:#0b1220; border:1px dashed var(--border); border-radius:12px; padding:12px}
+  .kpi .label{font-size:.85rem;color:var(--muted)}
+  .kpi .value{font-weight:700; font-size:1.1rem}
+  .tag{display:inline-flex; align-items:center; gap:6px; padding:2px 8px;border-radius:999px; font-size:.8rem}
+  .tag.ok{background:rgba(16,185,129,.15); color:#a7f3d0}
+  .tag.warn{background:rgba(245,158,11,.15); color:#fde68a}
+  .tag.bad{background:rgba(239,68,68,.15); color:#fecaca}
+  .btn{background:#0b1220;border:1px solid var(--border); color:var(--text); padding:10px 12px; border-radius:10px; cursor:pointer}
+  .btn.primary{background:linear-gradient(90deg,#22d3ee,#34d399); color:#0b1220; border:0; font-weight:700}
+  .btn.ghost{background:transparent;border:1px dashed var(--border)}
+  .table{width:100%; border-collapse:collapse; font-size:.92rem}
+  .table th,.table td{padding:8px 10px; border-bottom:1px solid var(--border)}
+  .muted{color:var(--muted)}
+  .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+  input,select,textarea{background:#0b1220;border:1px solid var(--border); color:var(--text); padding:8px 10px; border-radius:10px; width:100%}
+  .two{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+  .pillbar{display:flex; gap:6px; flex-wrap:wrap}
+  .footer-actions{display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end}
+  .sep{height:1px;background:var(--border); margin:10px 0}
+  .mobilebar{position:fixed; bottom:10px; right:10px; display:flex; gap:10px; z-index:50}
+  .floating{box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  .hidden{display:none!important}
+  /* print */
+  @media print{
+    header, nav, .mobilebar {display:none!important}
+    .panel{break-inside:avoid}
+    body{background:#fff;color:#000}
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>لوحة معمل خياطة — MVP</h1>
+    <span class="pill" id="onlineState">أونلاين</span>
+  </header>
+
+  <div class="container">
+    <nav>
+      <h3>الأقسام</h3>
+      <button class="tab active" data-view="dashboard">لوحة المدير الموحّدة</button>
+      <button class="tab" data-view="order">شاشة طلب واحد</button>
+      <button class="tab" data-view="quality">الفحص والجودة + المرتجعات</button>
+      <button class="tab" data-view="delivery">مذكرة تسليم جزئي</button>
+      <button class="tab" data-view="billing">الفوترة والتحصيل</button>
+      <button class="tab" data-view="worker">واجهة الهاتف للعمال</button>
+      <div class="sep"></div>
+      <div class="grid">
+        <button class="btn ghost" id="seed">إعادة ضبط بيانات تجريبية</button>
+        <button class="btn ghost" onclick="window.print()">طباعة/حفظ PDF</button>
+      </div>
+    </nav>
+
+    <main id="views">
+      <!-- Dashboard -->
+      <section id="dashboard" class="panel">
+        <h2 style="margin-top:0">لوحة المدير الموحّدة</h2>
+        <div class="grid cols-3">
+          <div class="kpi">
+            <div class="label">الطلبات النشطة</div>
+            <div class="value" id="kpiActiveOrders">-</div>
+            <div class="pillbar"><span class="tag ok">مستقرة</span></div>
+          </div>
+          <div class="kpi">
+            <div class="label">نسبة الالتزام بالمواعيد</div>
+            <div class="value" id="kpiOnTime">-</div>
+            <div class="pillbar"><span class="tag warn">بحاجة تحسين</span></div>
+          </div>
+          <div class="kpi">
+            <div class="label">نسبة العيوب الشهرية</div>
+            <div class="value" id="kpiDefect">-</div>
+            <div class="pillbar"><span class="tag bad">راقب الخياطة</span></div>
+          </div>
+        </div>
+
+        <div class="panel" style="margin-top:12px">
+          <div class="row">
+            <h3 style="margin:0">تنبيهات عاجلة</h3>
+            <span class="tag warn">نقص خيوط سوداء</span>
+            <span class="tag bad">تأخير في التشطيب #A1023</span>
+          </div>
+          <div class="sep"></div>
+          <div class="grid cols-2">
+            <div>
+              <h4>الطلبات الجارية</h4>
+              <table class="table" id="tblOrdersBrief">
+                <thead><tr><th>الطلب</th><th>الحالة</th><th>إنجاز</th><th>موعد متوقع</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div>
+              <h4>المخزون</h4>
+              <table class="table" id="tblStockBrief">
+                <thead><tr><th>المادة</th><th>المتبقي</th><th>حالة</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h4>التحصيلات السريعة</h4>
+          <table class="table" id="tblReceivables">
+            <thead><tr><th>الزبون</th><th>الفاتورة</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Order view -->
+      <section id="order" class="panel hidden">
+        <h2 style="margin-top:0">شاشة طلب واحد</h2>
+        <div class="two">
+          <div class="panel">
+            <div class="grid">
+              <label>اختر الطلب
+                <select id="orderSelect"></select>
+              </label>
+            </div>
+            <div id="orderInfo" class="grid" style="margin-top:10px"></div>
+          </div>
+          <div class="panel">
+            <h4>مراحل الإنتاج (WIP)</h4>
+            <table class="table" id="tblWip">
+              <thead><tr><th>المرحلة</th><th>منجز</th><th>عيوب</th><th>زمن</th><th>الحالة</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="two">
+          <div class="panel">
+            <h4>المواد</h4>
+            <table class="table" id="tblMaterials">
+              <thead><tr><th>المادة</th><th>مطلوب</th><th>متبقي</th><th>تنبيه</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="panel">
+            <h4>العمال</h4>
+            <table class="table" id="tblWorkers">
+              <thead><tr><th>الاسم</th><th>المرحلة</th><th>قطع</th><th>عيوب</th><th>أجر</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h4>الفوترة</h4>
+          <div id="billingInfo"></div>
+          <div class="footer-actions">
+            <button class="btn" onclick="switchView('delivery')">مذكرة تسليم</button>
+            <button class="btn" onclick="switchView('billing')">التحصيل</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Quality & returns -->
+      <section id="quality" class="panel hidden">
+        <h2 style="margin-top:0">الفحص والجودة + المرتجعات</h2>
+        <div class="two">
+          <div class="panel">
+            <h4>سجل الفحص</h4>
+            <div class="row">
+              <select id="qOrder"></select>
+              <input id="qPieces" type="number" min="1" placeholder="عدد القطع المفحوصة"/>
+              <button class="btn" onclick="addQuality()">تسجيل فحص</button>
+            </div>
+            <table class="table" id="tblQuality">
+              <thead><tr><th>الطلب</th><th>مفحوص</th><th>مقبول</th><th>معيب</th><th>نسبة</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="panel">
+            <h4>مرتجعات</h4>
+            <div class="row">
+              <select id="rOrder"></select>
+              <input id="rCount" type="number" min="1" placeholder="عدد المرتجعات"/>
+              <select id="rReason">
+                <option value="خياطة غير متقنة">خياطة غير متقنة</option>
+                <option value="قياس خاطئ">قياس خاطئ</option>
+                <option value="بقعة/اتساخ">بقعة/اتساخ</option>
+              </select>
+              <button class="btn" onclick="addReturn()">تسجيل مرتجع</button>
+            </div>
+            <table class="table" id="tblReturns">
+              <thead><tr><th>الطلب</th><th>الكمية</th><th>السبب</th><th>الإجراء</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Delivery note -->
+      <section id="delivery" class="panel hidden">
+        <h2 style="margin-top:0">مذكرة تسليم جزئي</h2>
+        <div class="two">
+          <div class="panel">
+            <div class="grid">
+              <label>الطلب
+                <select id="dOrder"></select>
+              </label>
+              <label>الكمية المسلّمة
+                <input id="dQty" type="number" min="1" placeholder="مثال: 60"/>
+              </label>
+              <label>درجة الجودة
+                <select id="dGrade">
+                  <option>A</option><option>B</option>
+                </select>
+              </label>
+              <label>تاريخ التسليم
+                <input id="dDate" type="date"/>
+              </label>
+              <label>مكان التسليم
+                <input id="dPlace" placeholder="سوق إنزكان / مخزن الزبون"/>
+              </label>
+              <label>المستلم
+                <input id="dReceiver" placeholder="اسم المستلم"/>
+              </label>
+              <label>ملاحظات
+                <textarea id="dNotes" rows="2" placeholder="ملاحظات الجودة أو النقص"></textarea>
+              </label>
+              <button class="btn primary" onclick="generateDelivery()">توليد المذكرة</button>
+            </div>
+          </div>
+          <div class="panel" id="deliveryPreview">
+            <h4>المعاينة</h4>
+            <div class="muted">املأ الحقول ثم اضغط توليد المذكرة.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Billing -->
+      <section id="billing" class="panel hidden">
+        <h2 style="margin-top:0">الفوترة والتحصيل</h2>
+        <div class="panel">
+          <div class="row">
+            <select id="bOrder"></select>
+            <input id="bPayment" type="number" min="1" placeholder="مبلغ الدفعة"/>
+            <select id="bMethod">
+              <option>نقد</option><option>تحويل</option><option>شيك</option>
+            </select>
+            <button class="btn" onclick="addPayment()">تسجيل دفعة</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h4>الفواتير</h4>
+          <table class="table" id="tblInvoices">
+            <thead><tr><th>الطلب</th><th>الفاتورة</th><th>الإجمالي</th><th>مدفوع</th><th>المتبقي</th><th>استحقاق</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Worker mobile -->
+      <section id="worker" class="panel hidden">
+        <h2 style="margin-top:0">واجهة الهاتف للعمال</h2>
+        <div class="panel">
+          <div class="two">
+            <div>
+              <label>اسم العامل
+                <input id="wName" placeholder="مثال: فاطمة"/>
+              </label>
+            </div>
+            <div>
+              <label>المحطة
+                <select id="wStation">
+                  <option>قص</option><option>خياطة</option><option>تشطيب</option><option>فحص</option><option>تغليف</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div class="sep"></div>
+          <div class="grid">
+            <label>اختر الطلب
+              <select id="wOrder"></select>
+            </label>
+            <div class="row">
+              <button class="btn primary" onclick="scanOk()">مسح QR وتسجيل قطعة سليمة</button>
+              <button class="btn" onclick="scanDefect()">تسجيل قطعة معيبة</button>
+              <select id="wDefect">
+                <option>خياطة غير متقنة</option>
+                <option>قياس خاطئ</option>
+                <option>بقعة/اتساخ</option>
+              </select>
+            </div>
+            <div id="wFeed" class="muted">جاهز للمسح…</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- floating quick actions -->
+  <div class="mobilebar">
+    <button class="btn floating" onclick="switchView('dashboard')">🏠</button>
+    <button class="btn floating" onclick="switchView('order')">📄</button>
+    <button class="btn floating" onclick="switchView('delivery')">📦</button>
+  </div>
+
+<script>
+/* ---------- بيانات أولية ومحرك الحالة ---------- */
+const LS_KEY = "smart_tailor_mvp_v1";
+
+const seedData = {
+  stock:[
+    {name:"قماش أبيض", unit:"متر", qty:120, reorder:20},
+    {name:"خيوط سوداء", unit:"بكرة", qty:8, reorder:4},
+    {name:"أزرار فضية", unit:"قطعة", qty:480, reorder:120},
+  ],
+  orders:[
+    {
+      id:"A1023", customer:"تاجر جملة – إنزكان", model:"قميص رجالي M/L",
+      qty:120, due:"2025-09-20", price:95,
+      stages:[
+        {name:"قص", done:120, defects:0, time:"4 س", status:"مكتملة"},
+        {name:"خياطة", done:120, defects:5, time:"9 س", status:"مكتملة"},
+        {name:"تشطيب", done:94, defects:2, time:"3 س", status:"جارية"},
+        {name:"فحص", done:0, defects:0, time:"-", status:"لم تبدأ"},
+        {name:"تغليف", done:0, defects:0, time:"-", status:"لم تبدأ"},
+      ],
+      materials:[
+        {name:"قماش أبيض", need:60},
+        {name:"خيوط سوداء", need:6},
+        {name:"أزرار فضية", need:240},
+      ],
+      workers:[
+        {name:"فاطمة", stage:"خياطة", pcs:63, defectRate:1.5, pay:420},
+        {name:"الحسين", stage:"خياطة", pcs:57, defectRate:6.2, pay:380},
+        {name:"سكينة", stage:"تشطيب", pcs:94, defectRate:2.1, pay:310},
+      ],
+      invoice:{no:"INV-2025-0915", total:11400, paid:4000, dueDate:"2025-09-20"},
+      quality:{inspected:94, ok:91, defect:3, reasons:{"خياطة غير متقنة":2,"قياس خاطئ":1}},
+      returns:[/* {qty:5, reason:"خياطة غير متقنة", action:"إعادة عمل"} */],
+      deliveries:[/* {qty:60, grade:"A", date:"2025-09-15", place:"سوق إنزكان", receiver:"محمد", notes:""} */]
+    },
+    {
+      id:"B2041", customer:"محل ألبسة تقليدية – أكادير", model:"جلابة صيفية",
+      qty:45, due:"2025-09-22", price:130,
+      stages:[
+        {name:"قص", done:8, defects:0, time:"1 س", status:"جارية"},
+        {name:"خياطة", done:0, defects:0, time:"-", status:"لم تبدأ"},
+        {name:"تشطيب", done:0, defects:0, time:"-", status:"لم تبدأ"},
+        {name:"فحص", done:0, defects:0, time:"-", status:"لم تبدأ"},
+        {name:"تغليف", done:0, defects:0, time:"-", status:"لم تبدأ"},
+      ],
+      materials:[
+        {name:"قماش أبيض", need:22},
+        {name:"خيوط سوداء", need:3},
+      ],
+      workers:[],
+      invoice:{no:"INV-2025-0916", total:5850, paid:0, dueDate:"2025-09-22"},
+      quality:{inspected:0, ok:0, defect:0, reasons:{}},
+      returns:[],
+      deliveries:[]
+    }
+  ]
+};
+
+function load(){
+  const raw = localStorage.getItem(LS_KEY);
+  if(!raw){ localStorage.setItem(LS_KEY, JSON.stringify(seedData)); return structuredClone(seedData); }
+  try{ return JSON.parse(raw); }catch{ localStorage.setItem(LS_KEY, JSON.stringify(seedData)); return structuredClone(seedData); }
+}
+function save(state){ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+
+/* ---------- التنقل بين المشاهد ---------- */
+function switchView(view){
+  document.querySelectorAll("nav .tab").forEach(b=>{
+    b.classList.toggle("active", b.dataset.view===view);
+  });
+  document.querySelectorAll("main > section").forEach(s=>{
+    s.classList.toggle("hidden", s.id!==view);
+  });
+  render(); // لإعادة تحديث الجداول
+}
+document.querySelectorAll("nav .tab").forEach(b=>{
+  b.addEventListener("click", ()=> switchView(b.dataset.view));
+});
+
+/* ---------- عرض لوحة المدير ---------- */
+function renderDashboard(state){
+  const activeOrders = state.orders.length;
+  document.getElementById("kpiActiveOrders").textContent = activeOrders;
+  const onTime = Math.round(86 + Math.random()*4); // demo
+  document.getElementById("kpiOnTime").textContent = onTime+"%";
+  const defect = (avgDefect(state)*100).toFixed(1)+"%";
+  document.getElementById("kpiDefect").textContent = defect;
+
+  // orders brief
+  const ob = document.querySelector("#tblOrdersBrief tbody"); ob.innerHTML="";
+  state.orders.forEach(o=>{
+    const progress = Math.floor( (o.stages.reduce((a,s)=>a+s.done,0) / (o.qty*o.stages.length)) *100 );
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>#${o.id}</td><td>${stageStatus(o)}</td><td>${progress}%</td><td>${o.due}</td>`;
+    ob.appendChild(tr);
+  });
+
+  // stock brief
+  const sb = document.querySelector("#tblStockBrief tbody"); sb.innerHTML="";
+  state.stock.forEach(s=>{
+    const tag = s.qty<=s.reorder ? `<span class="tag warn">قريب النفاد</span>` : `<span class="tag ok">كافٍ</span>`;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${s.name}</td><td>${s.qty} ${s.unit}</td><td>${tag}</td>`;
+    sb.appendChild(tr);
+  });
+
+  // receivables
+  const rb = document.querySelector("#tblReceivables tbody"); rb.innerHTML="";
+  state.orders.forEach(o=>{
+    const tr = document.createElement("tr");
+    const remain = o.invoice.total - o.invoice.paid;
+    tr.innerHTML = `<td>${o.customer}</td><td>${o.invoice.no}</td><td>${fmt(o.invoice.total)}</td><td>${fmt(o.invoice.paid)}</td><td>${fmt(remain)}</td>
+    <td><button class="btn" onclick="quickRemind('${o.id}')">تذكير</button></td>`;
+    rb.appendChild(tr);
+  });
+}
+function avgDefect(state){
+  const arr = state.orders.map(o=> (o.quality.defect || 0)/(o.quality.inspected||1));
+  return arr.reduce((a,b)=>a+b,0)/Math.max(arr.length,1);
+}
+function stageStatus(order){
+  const s = order.stages;
+  const current = s.find(x=>x.status==="جارية") || s.find(x=>x.status==="لم تبدأ");
+  return current ? `${current.name}` : "مكتمل";
+}
+function quickRemind(orderId){
+  alert("تم إرسال تذكير دفع للزبون لطلب #"+orderId+" (محاكاة)");
+}
+
+/* ---------- شاشة الطلب ---------- */
+function renderOrderView(state){
+  // select
+  const sel = document.getElementById("orderSelect");
+  sel.innerHTML = state.orders.map(o=>`<option value="${o.id}">#${o.id} — ${o.customer}</option>`).join("");
+  sel.onchange = ()=> renderOrderDetails(state, sel.value);
+  renderOrderDetails(state, sel.value || state.orders[0]?.id);
+}
+function renderOrderDetails(state, id){
+  const o = state.orders.find(x=>x.id===id) || state.orders[0];
+  if(!o) return;
+  // info
+  const info = document.getElementById("orderInfo");
+  const progress = Math.floor( (o.stages.reduce((a,s)=>a+s.done,0) / (o.qty*o.stages.length)) *100 );
+  info.innerHTML = `
+    <div class="grid">
+      <div><b>الزبون:</b> ${o.customer}</div>
+      <div><b>الموديل:</b> ${o.model}</div>
+      <div><b>الكمية:</b> ${o.qty}</div>
+      <div><b>الموعد:</b> ${o.due}</div>
+      <div><b>الحالة:</b> ${stageStatus(o)}</div>
+      <div><b>الإنجاز:</b> ${progress}%</div>
+    </div>
+  `;
+  // wip
+  const w = document.querySelector("#tblWip tbody"); w.innerHTML="";
+  o.stages.forEach(s=>{
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${s.name}</td><td>${s.done}</td><td>${s.defects}</td><td>${s.time}</td><td>${s.status}</td>`;
+    w.appendChild(tr);
+  });
+  // materials
+  const m = document.querySelector("#tblMaterials tbody"); m.innerHTML="";
+  o.materials.forEach(mat=>{
+    const stock = getState().stock.find(s=>s.name===mat.name);
+    const tag = stock && stock.qty<= (stock.reorder||0) ? `<span class="tag warn">قريب النفاد</span>` : `<span class="tag ok">كافٍ</span>`;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${mat.name}</td><td>${mat.need}</td><td>${stock? stock.qty+" "+stock.unit : "-"}</td><td>${tag}</td>`;
+    m.appendChild(tr);
+  });
+  // workers
+  const ww = document.querySelector("#tblWorkers tbody"); ww.innerHTML="";
+  o.workers.forEach(p=>{
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${p.name}</td><td>${p.stage}</td><td>${p.pcs}</td><td>${p.defectRate}%</td><td>${fmt(p.pay)}</td>`;
+    ww.appendChild(tr);
+  });
+  // billing
+  const b = o.invoice; 
+  document.getElementById("billingInfo").innerHTML = `
+    <div class="grid cols-3">
+      <div class="kpi"><div class="label">رقم الفاتورة</div><div class="value">${b.no}</div></div>
+      <div class="kpi"><div class="label">الإجمالي</div><div class="value">${fmt(b.total)}</div></div>
+      <div class="kpi"><div class="label">المتبقي</div><div class="value">${fmt(b.total - b.paid)}</div></div>
+    </div>
+  `;
+}
+
+/* ---------- جودة ومرتجعات ---------- */
+function renderQuality(state){
+  const fill = (id)=> document.getElementById(id).innerHTML = state.orders.map(o=>`<option value="${o.id}">#${o.id} — ${o.customer}</option>`).join("");
+  fill("qOrder"); fill("rOrder");
+  // tables
+  const tq = document.querySelector("#tblQuality tbody"); tq.innerHTML="";
+  state.orders.forEach(o=>{
+    const rate = ((o.quality.defect||0)/Math.max(o.quality.inspected||0,1)*100).toFixed(1);
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>#${o.id}</td><td>${o.quality.inspected}</td><td>${o.quality.ok}</td><td>${o.quality.defect}</td><td>${rate}%</td>`;
+    tq.appendChild(tr);
+  });
+  const trt = document.querySelector("#tblReturns tbody"); trt.innerHTML="";
+  state.orders.forEach(o=>{
+    o.returns.forEach(r=>{
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>#${o.id}</td><td>${r.qty}</td><td>${r.reason}</td><td>${r.action||"—"}</td>`;
+      trt.appendChild(tr);
+    });
+  });
+}
+function addQuality(){
+  const state = getState();
+  const id = document.getElementById("qOrder").value;
+  const qty = parseInt(document.getElementById("qPieces").value||"0");
+  if(!id || qty<=0) return alert("أدخل الطلب وعدد القطع");
+  const o = state.orders.find(x=>x.id===id);
+  o.quality.inspected += qty;
+  const autoDefect = Math.max(0, Math.round(qty*0.03)); // 3% demo
+  o.quality.defect += autoDefect;
+  o.quality.ok = o.quality.inspected - o.quality.defect;
+  save(state); render();
+}
+function addReturn(){
+  const state = getState();
+  const id = document.getElementById("rOrder").value;
+  const qty = parseInt(document.getElementById("rCount").value||"0");
+  const reason = document.getElementById("rReason").value;
+  if(!id || qty<=0) return alert("أدخل الطلب وعدد المرتجعات");
+  const o = state.orders.find(x=>x.id===id);
+  o.returns.push({qty, reason, action:"إعادة عمل"});
+  // أثر مالي بسيط: خصم سعر قطعة * المرتجع (محاكاة)
+  o.invoice.total -= (o.price||0)*qty;
+  save(state); render();
+}
+
+/* ---------- مذكرة تسليم ---------- */
+function renderDelivery(state){
+  const dsel = document.getElementById("dOrder");
+  dsel.innerHTML = state.orders.map(o=>`<option value="${o.id}">#${o.id} — ${o.customer}</option>`).join("");
+  document.getElementById("dDate").value = new Date().toISOString().slice(0,10);
+}
+function generateDelivery(){
+  const state = getState();
+  const id = document.getElementById("dOrder").value;
+  const qty = parseInt(document.getElementById("dQty").value||"0");
+  const grade = document.getElementById("dGrade").value;
+  const date = document.getElementById("dDate").value;
+  const place = document.getElementById("dPlace").value || "—";
+  const receiver = document.getElementById("dReceiver").value || "—";
+  const notes = document.getElementById("dNotes").value || "—";
+  if(!id || qty<=0) return alert("أدخل الطلب والكمية");
+  const o = state.orders.find(x=>x.id===id);
+  o.deliveries.push({qty, grade, date, place, receiver, notes});
+  // أثر مالي: إضافة مستند تسليم (التحصيل يتم في شاشة الفوترة)
+  save(state);
+  const preview = `
+    <div class="panel" style="background:#fff;color:#000">
+      <h3 style="margin:0 0 8px 0">مذكرة تسليم جزئي</h3>
+      <div>رقم الطلب: #${o.id}</div>
+      <div>الزبون: ${o.customer}</div>
+      <div>الموديل: ${o.model}</div>
+      <div class="sep" style="background:#ddd"></div>
+      <div>الكمية المسلّمة: ${qty}</div>
+      <div>درجة الجودة: ${grade}</div>
+      <div>تاريخ التسليم: ${date}</div>
+      <div>مكان التسليم: ${place}</div>
+      <div>المستلم: ${receiver}</div>
+      <div>ملاحظات: ${notes}</div>
+      <div class="sep" style="background:#ddd"></div>
+      <small>تم إنشاء المستند تلقائياً من النظام — توقيع المستلم:</small>
+      <div style="border:1px dashed #999; height:40px; margin-top:8px"></div>
+    </div>
+    <div class="footer-actions" style="margin-top:8px">
+      <button class="btn" onclick="window.print()">طباعة / PDF</button>
+    </div>
+  `;
+  document.getElementById("deliveryPreview").innerHTML = `<h4>المعاينة</h4>${preview}`;
+}
+
+/* ---------- فوترة وتحصيل ---------- */
+function renderBilling(state){
+  const bsel = document.getElementById("bOrder");
+  bsel.innerHTML = state.orders.map(o=>`<option value="${o.id}">#${o.id} — ${o.customer}</option>`).join("");
+  const tb = document.querySelector("#tblInvoices tbody"); tb.innerHTML="";
+  state.orders.forEach(o=>{
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>#${o.id}</td><td>${o.invoice.no}</td><td>${fmt(o.invoice.total)}</td><td>${fmt(o.invoice.paid)}</td><td>${fmt(o.invoice.total-o.invoice.paid)}</td><td>${o.invoice.dueDate}</td>`;
+    tb.appendChild(tr);
+  });
+}
+function addPayment(){
+  const state = getState();
+  const id = document.getElementById("bOrder").value;
+  const amount = parseFloat(document.getElementById("bPayment").value||"0");
+  const method = document.getElementById("bMethod").value;
+  if(!id || amount<=0) return alert("أدخل الطلب ومبلغ الدفعة");
+  const o = state.orders.find(x=>x.id===id);
+  o.invoice.paid += amount;
+  save(state);
+  alert(`تم تسجيل دفعة ${fmt(amount)} (${method}) للطلب #${id}`);
+  render();
+}
+
+/* ---------- واجهة العامل ---------- */
+function renderWorker(state){
+  const wsel = document.getElementById("wOrder");
+  wsel.innerHTML = state.orders.map(o=>`<option value="${o.id}">#${o.id} — ${o.customer}</option>`).join("");
+}
+function scanOk(){
+  const state = getState();
+  const name = (document.getElementById("wName").value||"عامل").trim();
+  const station = document.getElementById("wStation").value;
+  const id = document.getElementById("wOrder").value;
+  const o = state.orders.find(x=>x.id===id);
+  const st = o.stages.find(s=>s.name===station) || o.stages[0];
+  st.done += 1;
+  st.status = "جارية";
+  const worker = (o.workers.find(w=>w.name===name) || (()=>{const nw={name,stage:station,pcs:0,defectRate:0,pay:0}; o.workers.push(nw); return nw;})());
+  worker.stage = station; worker.pcs += 1; worker.pay += (o.price*0.15); // demo
+  save(state);
+  document.getElementById("wFeed").textContent = `✅ تم تسجيل قطعة سليمة في ${station} — الطلب #${id}`;
+  render();
+}
+function scanDefect(){
+  const state = getState();
+  const name = (document.getElementById("wName").value||"عامل").trim();
+  const station = document.getElementById("wStation").value;
+  const id = document.getElementById("wOrder").value;
+  const reason = document.getElementById("wDefect").value;
+  const o = state.orders.find(x=>x.id===id);
+  const st = o.stages.find(s=>s.name===station) || o.stages[0];
+  st.defects += 1;
+  o.quality.defect += 1; o.quality.inspected += 1;
+  o.quality.ok = Math.max(0, o.quality.inspected - o.quality.defect);
+  o.quality.reasons[reason] = (o.quality.reasons[reason]||0)+1;
+  const worker = (o.workers.find(w=>w.name===name) || (()=>{const nw={name,stage:station,pcs:0,defectRate:0,pay:0}; o.workers.push(nw); return nw;})());
+  worker.stage = station; // defectRate تحديث تقريبي
+  worker.defectRate = (((worker.defectRate/100)*worker.pcs + 1) / Math.max(worker.pcs,1))*100;
+  save(state);
+  document.getElementById("wFeed").textContent = `❌ تم تسجيل قطعة معيبة (${reason}) في ${station} — الطلب #${id}`;
+  render();
+}
+
+/* ---------- أدوات ---------- */
+function fmt(n){ return new Intl.NumberFormat('ar-MA',{style:'currency',currency:'MAD',maximumFractionDigits:0}).format(n); }
+function getState(){ return load(); }
+
+/* ---------- رندر شامل ---------- */
+function render(){
+  const state = getState();
+  renderDashboard(state);
+  renderOrderView(state);
+  renderQuality(state);
+  renderDelivery(state);
+  renderBilling(state);
+  renderWorker(state);
+}
+document.getElementById("seed").addEventListener("click", ()=>{
+  localStorage.removeItem(LS_KEY);
+  alert("تمت إعادة ضبط البيانات التجريبية.");
+  render();
+});
+window.addEventListener("load", ()=>{
+  render();
+  document.getElementById("onlineState").textContent = navigator.onLine ? "أونلاين" : "أوفلاين";
+});
+window.addEventListener("online", ()=> document.getElementById("onlineState").textContent="أونلاين");
+window.addEventListener("offline", ()=> document.getElementById("onlineState").textContent="أوفلاين");
+</script>
+</body>
+</html>
